@@ -1,0 +1,23 @@
+# M2: Addition of n-bit binary numbers (3-Track Turing Machine)
+# Track 1: Operand A
+# Track 2: Operand B
+# Track 3: Sum (starts blank B)
+
+states: q0, qf
+input symbols: 0, 1
+tape symbols: 0, 1, B
+blank: B
+tracks: 3
+start state: q0
+final states: qf
+
+# Each cell is a column [track 1, track 2, track 3].
+
+# q0: write track 1 OR track 2 on track 3
+δ(q0, [0, 0, B]) = (q0, [0, 0, 0], SR)
+δ(q0, [0, 1, B]) = (q0, [0, 1, 1], SR)
+δ(q0, [1, 0, B]) = (q0, [1, 0, 1], SR)
+δ(q0, [1, 1, B]) = (q0, [1, 1, 1], SR)
+
+# Past the operands
+δ(q0, [B, B, B]) = (qf, [B, B, B], SL)
