@@ -1,22 +1,13 @@
 # multitrack_tm.py
 #
 # Three classes: State, Tape and MultiTrackTM.
-# Nothing here is specific to one problem. The states, symbols, number of tracks
-# and every transition rule are read from a .txt file.
+# Nothing here is specific to one problem. The states and rules are set up
+# outside these classes (see main.py).
 # The machine only looks up a rule, writes, moves, and changes state.
 
+from copy import deepcopy
+
 MOVES = ["R", "SR", "L", "SL", "S"]
-
-REQUIRED = ["states", "input symbols", "tape symbols", "blank", "tracks",
-            "start state", "final states"]
-
-
-def split_symbols(text):
-    # '0, 1, +'  ->  ['0', '1', '+']
-    symbols = []
-    for part in text.split(","):
-        symbols.append(part.strip())
-    return symbols
 
 
 # =====================================================================
@@ -93,97 +84,29 @@ class Tape:
 
 # =====================================================================
 class MultiTrackTM:
-    def __init__(self, path):
-        self.settings = {}
-        self.q = []
-        self.f = []
-        self.sigma = ["0", "1"]
-        self.tape_symbols = []
-        self.blank = "B"
-        self.num_tracks = 1
-        self.start = None
-        self.left_end = None
-        self.right_end = None
-        self.tapeHead = None
-        self.tape = None
+    def __init__(self, q, f, sigma, tape_symbols, num_tracks, start,
+                 blank="B", left_end=None, right_end=None):
+        # q: list of State, f: final state names, sigma: input symbols
+        self.q = deepcopy(q)
+        self.f = list(f)
+        self.sigma = list(sigma)
+        self.tape_symbols = list(tape_symbols)
+        self.num_tracks = num_tracks
+        self.blank = blank
+        self.left_end = left_end
+        self.right_end = right_end
+        self.start = self.get_state(start)
+        self.tapeHead = self.start
+        self.tape = Tape(num_tracks, blank)
         self.steps = 0
         self.last_move = None
-        self.read_file(path)
-
-    # ------------------------------------------------------------------
-    # Reading the .txt file
-    # ------------------------------------------------------------------
-    def read_file(self, path):
-        file = open(path, encoding="utf-8")
-        text = file.read()
-        file.close()
-        rules = []
-        for line in text.splitlines():
-            line = line.strip()
-            if line == "" or line.startswith("#"):
-                continue
-            if line.startswith("δ("):
-                rules.append(line)
-            else:
-                self.read_setting(line)
-        self.apply_settings()
-        for line in rules:
-            self.add_rule(line)
         self.check()
-
-    def read_setting(self, line):
-        if ":" not in line:
-            raise ValueError("Cannot understand line: " + line)
-        key, value = line.split(":", 1)
-        key = key.strip().lower()
-        self.settings[key] = value.strip()
-
-    def apply_settings(self):
-        for key in REQUIRED:
-            if key not in self.settings:
-                raise ValueError("The file is missing: " + key)
-        self.sigma = split_symbols(self.settings["input symbols"])
-        self.tape_symbols = split_symbols(self.settings["tape symbols"])
-        self.blank = self.settings["blank"]
-        self.num_tracks = int(self.settings["tracks"])
-        self.f = split_symbols(self.settings["final states"])
-        self.left_end = self.optional_cell("left end")
-        self.right_end = self.optional_cell("right end")
-        for name in split_symbols(self.settings["states"]):
-            self.q.append(State(name))
-        self.start = self.get_state(self.settings["start state"])
-        self.tapeHead = self.start
-        self.tape = Tape(self.num_tracks, self.blank)
-
-    def optional_cell(self, key):
-        if key not in self.settings:
-            return None
-        return tuple(split_symbols(self.settings[key]))
 
     def get_state(self, name):
         for state in self.q:
             if state.name == name:
                 return state
         raise ValueError("Unknown state: " + name)
-
-    def add_rule(self, line):
-        # 'δ(q0, [0,0,B]) = (q1, [0,0,B], SR)' becomes one entry in q0's row.
-        state_name, read, next_name, write, move = self.split_rule(line)
-        state = self.get_state(state_name)
-        next_state = self.get_state(next_name)
-        state.setNext(split_symbols(read), next_state, split_symbols(write), move)
-
-    def split_rule(self, line):
-        short = line.replace(" ", "")
-        try:
-            left, right = short.split("])=(")
-            state_name, read = left[2:].split(",[")
-            next_name, rest = right.split(",[")
-            write, move = rest.split("],")
-        except ValueError:
-            raise ValueError("Cannot read this rule: " + line)
-        move = move.replace(")", "")
-        return state_name, read, next_name, write, move
 
     # ------------------------------------------------------------------
     # Checking the machine definition
@@ -279,9 +202,10 @@ class MultiTrackTM:
         self.tapeHead = next_state
         return True
 
-    def deltaHat(self, tracks, show=False, max_steps=100000):
-        # Run on the input. Return True if the machine halts in a final state.
-        self.load_input(tracks)
+    def deltaHat(self, string, show=False, max_steps=100000):
+        # Run on the input, with tracks separated by spaces, e.g. "011 001".
+        # Return True if the machine halts in a final state.
+        self.load_input(string.split())
         self.tapeHead = self.start
         self.steps = 0
         self.last_move = None
@@ -297,6 +221,8 @@ class MultiTrackTM:
                 print(f"Step {self.steps}: δ({old}, {list(read)}) = ({new}, {list(write)}, {move})")
                 print(self.tape)
                 print()
+        if self.steps == max_steps and self.tapeHead.delta(self.tape.read()) is not None:
+            raise ValueError("Did not halt within " + str(max_steps) + " steps")
         if show:
             print("Halted in " + self.tapeHead.name + " after " + str(self.steps) + " steps.")
         return self.tapeHead.name in self.f
