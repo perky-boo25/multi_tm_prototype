@@ -1,6 +1,6 @@
 # multitrack_tm.py
 #
-# Three classes: State, Tape and MultiTrackTM.
+# Two classes: State and MultiTrackTM.
 # Nothing here is specific to one problem. The states and rules are set up
 # outside these classes (see main.py).
 # The machine only looks up a rule, writes, moves, and changes state.
@@ -36,53 +36,6 @@ class State:
 
 
 # =====================================================================
-class Tape:
-    # A list of cells. Each cell is a tuple with one symbol per track.
-
-    def __init__(self, num_tracks, blank):
-        self.num_tracks = num_tracks
-        self.blank = blank
-        self.cells = []
-        self.head = 0
-
-    def load(self, columns, head):
-        self.cells = list(columns)
-        self.head = head
-
-    def read(self):
-        return self.cells[self.head]
-
-    def write(self, symbols):
-        self.cells[self.head] = tuple(symbols)
-
-    def move(self, move):
-        if move in ["R", "SR"]:
-            self.head += 1
-        if move in ["L", "SL"]:
-            self.head -= 1
-        self.grow()
-
-    def grow(self):
-        # If the head went past an end, add a blank cell there.
-        blank_cell = (self.blank,) * self.num_tracks
-        if self.head < 0:
-            self.cells.insert(0, blank_cell)
-            self.head = 0
-        if self.head >= len(self.cells):
-            self.cells.append(blank_cell)
-
-    def __str__(self):
-        lines = []
-        for index in range(self.num_tracks):
-            row = ""
-            for cell in self.cells:
-                row += cell[index] + "  "
-            lines.append("  Track " + str(index + 1) + ":  " + row)
-        lines.append(" " * (12 + 3 * self.head) + "^")
-        return "\n".join(lines)
-
-
-# =====================================================================
 class MultiTrackTM:
     def __init__(self, q, f, sigma, tape_symbols, num_tracks, start,
                  blank="B", left_end=None, right_end=None):
@@ -97,7 +50,8 @@ class MultiTrackTM:
         self.right_end = right_end
         self.start = self.get_state(start)
         self.tapeHead = self.start
-        self.tape = Tape(num_tracks, blank)
+        self.tape = []    # list of cells, one symbol per track in each
+        self.head = 0     # position on the tape
         self.steps = 0
         self.last_move = None
         self.check()
@@ -184,21 +138,48 @@ class MultiTrackTM:
                 head = 1
             if self.right_end is not None:
                 columns.append(self.right_end)
-        self.tape.load(columns, head)
+        self.tape = columns
+        self.head = head
+
+    # ------------------------------------------------------------------
+    # Tape operations
+    # ------------------------------------------------------------------
+    def move_head(self, move):
+        if move in ["R", "SR"]:
+            self.head += 1
+        if move in ["L", "SL"]:
+            self.head -= 1
+        # If the head went past an end, add a blank cell there.
+        blank_cell = (self.blank,) * self.num_tracks
+        if self.head < 0:
+            self.tape.insert(0, blank_cell)
+            self.head = 0
+        if self.head >= len(self.tape):
+            self.tape.append(blank_cell)
+
+    def tape_text(self):
+        lines = []
+        for index in range(self.num_tracks):
+            row = ""
+            for cell in self.tape:
+                row += cell[index] + "  "
+            lines.append("  Track " + str(index + 1) + ":  " + row)
+        lines.append(" " * (12 + 3 * self.head) + "^")
+        return "\n".join(lines)
 
     # ------------------------------------------------------------------
     # Running the machine
     # ------------------------------------------------------------------
     def step(self):
         # Do ONE move. Return False when there is no rule (the machine halts).
-        read = self.tape.read()
+        read = self.tape[self.head]
         rule = self.tapeHead.delta(read)
         if rule is None:
             return False
         next_state, write, move = rule
         self.last_move = (self.tapeHead.name, read, write, move, next_state.name)
-        self.tape.write(write)
-        self.tape.move(move)
+        self.tape[self.head] = write
+        self.move_head(move)
         self.tapeHead = next_state
         return True
 
@@ -219,9 +200,9 @@ class MultiTrackTM:
             if show:
                 old, read, write, move, new = self.last_move
                 print(f"Step {self.steps}: δ({old}, {list(read)}) = ({new}, {list(write)}, {move})")
-                print(self.tape)
+                print(self.tape_text())
                 print()
-        if self.steps == max_steps and self.tapeHead.delta(self.tape.read()) is not None:
+        if self.steps == max_steps and self.tapeHead.delta(self.tape[self.head]) is not None:
             raise ValueError("Did not halt within " + str(max_steps) + " steps")
         if show:
             print("Halted in " + self.tapeHead.name + " after " + str(self.steps) + " steps.")
@@ -229,7 +210,7 @@ class MultiTrackTM:
 
     def show(self, title):
         print(title + ": state = " + self.tapeHead.name)
-        print(self.tape)
+        print(self.tape_text())
         print()
 
     # ------------------------------------------------------------------
@@ -237,7 +218,7 @@ class MultiTrackTM:
     # ------------------------------------------------------------------
     def get_tracks(self):
         # Final content of each track as a string (end cells and outer blanks removed).
-        cells = list(self.tape.cells)
+        cells = list(self.tape)
         if self.left_end in cells:
             cells.remove(self.left_end)
         if self.right_end in cells:
